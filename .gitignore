@@ -44,3 +44,6 @@ tools/rtsp/LICENSE
 tools/rtsp/xy-cameras.yml
 tools/rtsp/auto.key
 
+
+# 场景包附带的大文件（软管缓存等），来自交付目录 scene-assets/，部署前复制
+/public/xy/scene-assets/

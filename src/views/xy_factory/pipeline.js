@@ -1,9 +1,12 @@
+import { getTwinApp } from "@/utils/twin/app";
 import { publishedSequences } from "./motion";
 
 // 注射器智造线：XY 工厂一次性无菌注射器从立库取料到成品入立体库的连续生产过程。
 // 各工序的设备运动来自场景组交付的 UE Sequencer 片段，按工艺顺序首尾衔接、批次循环；
 // 场景就绪即直接播放、批次循环；“跟随产线视角”只切换镜头（按 UE 机位观察当前工序），倍速调节播放速度。
 // SDK 全局只有一条动画通道，因此园区总览、基地鸟瞰这类纯镜头内容改由 flyover.js 的相机巡航回放，不占用该通道。
+// 场景配置包 1.1.7 起提供场景组的“序列播放”（customApi playSceneSequence 等）：按 UE Sequencer 已核实轨道播放，
+// 含托盘/货物显隐、机械臂软管、静动件替换与 UE 机位。配置包提供且各工序都能匹配时优先使用，否则退回平台片段播放。
 
 /** 立体库巷道视角（取自 SQ_3 镜头 1 第 25 秒机位）。 */
 export const STACKER_VIEW = { id: "xy-stacker-aisle", name: "立体库巷道", position: [45.45, 21.22, -55.84], target: [200.5, 14.25, -55.43] };
@@ -69,6 +72,20 @@ function locateClip(viewer, published, clip) {
   return null;
 }
 
+/** 配置包的序列清单（按片段基名索引）；配置包不提供序列播放时为 null。 */
+async function sceneSequences() {
+  const app = getTwinApp();
+  const api = app && app.customApi;
+  if (!api || !api.has("listSceneSequences") || !api.has("playSceneSequence")) return null;
+  try {
+    const list = await api.call("listSceneSequences");
+    return Array.isArray(list) && list.length ? { api, byClip: new Map(list.map((item) => [item.clip, item])) } : null;
+  } catch (error) {
+    console.warn("[xy-line] 配置包序列清单不可用，使用平台片段播放", error);
+    return null;
+  }
+}
+
 /**
  * 绑定已发布场景的动画（不自动播放，由 play / pause 开始、停止生产）。onChange 收到可直接渲染的快照。
  * 返回的控制器只有 setSpeed / setFollow / snapshot / dispose：生产线不能被界面停止或跳转。
@@ -84,7 +101,7 @@ export function createProductionLine(viewer, onChange) {
   }));
   const missing = plan.flatMap((s) => s.segments.filter((g) => !g.ok).map((g) => g.clip));
   const durations = plan.map((s) => s.segments.reduce((t, g) => t + g.durationMs, 0));
-  const batchDurationMs = durations.reduce((t, d) => t + d, 0);
+  let batchDurationMs = durations.reduce((t, d) => t + d, 0);
   let si = -1;
   let gi = -1;
   let batch = 0;
@@ -95,21 +112,30 @@ export function createProductionLine(viewer, onChange) {
   let switching = false;
   let disposed = false;
   let timer = 0;
+  // 序列模式（配置包播放）：seq 为清单，seqState 为最近一次轮询到的播放状态。
+  let seq = null;
+  let seqState = null;
+  let polling = false;
+  const call = (name, params) => seq.api.call(name, params).catch((error) => { console.warn(`[xy-line] ${name} 失败`, error); return null; });
 
   const current = () => (si >= 0 && gi >= 0 ? plan[si].segments[gi] : null);
   const isMine = (state) => { const seg = current(); return seg && state.kind === "clip" && state.entityId === seg.entityId && state.name === seg.clip; };
   const clearCuts = () => { try { if (viewer.camera.getCameraCuts()) viewer.camera.clearCameraCuts(); } catch (error) { /* 已无运镜 */ } };
 
-  function snapshot() {
+  function segmentTime() {
+    if (seq) { const seg = current(); return seg && seqState && seqState.id === seg.sequenceId ? Math.round(seqState.time * 1000) : 0; }
     const state = viewer.animations.getState();
-    const time = isMine(state) ? state.timeMs : 0;
+    return isMine(state) ? state.timeMs : 0;
+  }
+  function snapshot() {
+    const time = segmentTime();
     const segBefore = si < 0 ? 0 : plan[si].segments.slice(0, gi).reduce((t, g) => t + g.durationMs, 0);
     const stageBefore = si < 0 ? 0 : durations.slice(0, si).reduce((t, d) => t + d, 0);
     return {
       available: !missing.length, reason: missing.length ? `场景缺少工序运动数据：${missing.join("、")}` : "",
       running: si >= 0 && !paused, started: si >= 0, batch, stage: si, segment: gi, speed, follow,
       stageMs: segBefore + time, stageDurationMs: si >= 0 ? durations[si] : 0,
-      batchMs: stageBefore + segBefore + time, batchDurationMs, durations, worldMs,
+      batchMs: stageBefore + segBefore + time, batchDurationMs, durations, worldMs, mode: seq ? "sequence" : "clip",
     };
   }
   const emit = () => { if (!disposed) onChange(snapshot()); };
@@ -119,10 +145,26 @@ export function createProductionLine(viewer, onChange) {
     if (paused) { lastTick = 0; emit(); return; }
     if (lastTick) worldMs += (now - lastTick) * speed;
     lastTick = now;
+    if (seq) pollSequence();
     emit();
+  }
+  // 序列模式：轮询配置包的播放进度，当前段播完即推进到下一段。
+  function pollSequence() {
+    if (polling || si < 0) return;
+    polling = true;
+    const seg = current();
+    call("sceneSequenceState").then((state) => {
+      polling = false;
+      if (disposed || !state || current() !== seg) return;
+      seqState = state;
+      if (paused || switching) return;
+      if (state.id === seg.sequenceId && state.finished) advance();
+      else if (!state.active) begin(si, gi);
+    });
   }
 
   function applyView(seg) {
+    if (seq) { clearCuts(); call("controlSceneSequence", { follow }); return Promise.resolve(); }
     if (!follow) { clearCuts(); return Promise.resolve(); }
     if (seg.shots.length && !seg.view) {
       const cuts = { entityId: seg.entityId, shots: seg.shots.map(({ camera, fromMs }) => ({ camera, fromMs })) };
@@ -137,6 +179,12 @@ export function createProductionLine(viewer, onChange) {
   function begin(nextStage, nextSegment) {
     si = nextStage; gi = nextSegment;
     const seg = current();
+    if (seq) {
+      seqState = { id: seg.sequenceId, time: 0, finished: false, active: true };
+      call("playSceneSequence", { id: seg.sequenceId, rate: speed, follow }).then((state) => { if (state && current() === seg) seqState = state; });
+      emit();
+      return;
+    }
     switching = true;
     try {
       viewer.animations.playClip(seg.entityId, seg.clip, { loop: false });
@@ -153,23 +201,41 @@ export function createProductionLine(viewer, onChange) {
   }
 
   const offs = [
-    viewer.events.on("animation.finished", (state) => { if (isMine(state)) advance(); }),
+    viewer.events.on("animation.finished", (state) => { if (!seq && isMine(state)) advance(); }),
     // 产线不能被中断：若被其他调用打断，立即从当前工序段续上。
     viewer.events.on("animation.cancelled", (state) => {
-      if (switching || disposed || paused || !isMine(state)) return;
+      if (seq || switching || disposed || paused || !isMine(state)) return;
       setTimeout(() => { if (!disposed && si >= 0) begin(si, gi); }, 0);
     }),
   ];
 
   // 产线默认停产：场景就绪后不自动播放，由“开始生产”启动；“停止生产”停在当前位置，再次开始时从当前工序续播。
   let paused = true;
-  const ready = !missing.length && viewer.getState() === "ready";
+  let ready = !missing.length && viewer.getState() === "ready";
   if (ready) timer = setInterval(tick, 250);
+  // 配置包提供序列播放且每个工序段都能匹配时切换为序列模式（仅在产线尚未开始时切换）。
+  sceneSequences().then((found) => {
+    if (!found || disposed || si >= 0) return;
+    const resolved = plan.map((stage) => stage.segments.map((g) => found.byClip.get(baseClip(g.clip))));
+    const lacking = plan.flatMap((stage, i) => stage.segments.filter((g, j) => !resolved[i][j]).map((g) => baseClip(g.clip)));
+    if (lacking.length) { console.warn("[xy-line] 配置包缺少序列，使用平台片段播放：", lacking.join("、")); return; }
+    plan.forEach((stage, i) => stage.segments.forEach((g, j) => {
+      Object.assign(g, { ok: true, sequenceId: resolved[i][j].id, durationMs: Math.round(resolved[i][j].duration * 1000) });
+    }));
+    durations.splice(0, durations.length, ...plan.map((s) => s.segments.reduce((t, g) => t + g.durationMs, 0)));
+    batchDurationMs = durations.reduce((t, d) => t + d, 0);
+    missing.length = 0;
+    seq = found;
+    if (!ready && viewer.getState() === "ready") { ready = true; timer = setInterval(tick, 250); }
+    console.info(`[xy-line] 使用场景配置包序列播放（${found.byClip.size} 段）`);
+    emit();
+  });
   function play() {
     if (!ready || disposed || viewer.getState() !== "ready") return;
     lastTick = performance.now();
     paused = false;
     if (si < 0) { batch = Math.max(1, batch); begin(0, 0); return; }
+    if (seq) { call("controlSceneSequence", { action: "resume" }); return; }
     if (isMine(viewer.animations.getState())) viewer.animations.resume(); else begin(si, gi);
   }
   function hold() {
@@ -177,6 +243,7 @@ export function createProductionLine(viewer, onChange) {
     tick();
     paused = true;
     lastTick = 0;
+    if (seq) { call("controlSceneSequence", { action: "pause" }); return; }
     try { if (isMine(viewer.animations.getState())) viewer.animations.pause(); } catch (error) { /* 场景已卸载 */ }
   }
 
@@ -191,7 +258,8 @@ export function createProductionLine(viewer, onChange) {
       if (disposed || !WORLD_SPEEDS.includes(Number(next))) return snapshot();
       tick();
       speed = Number(next);
-      if (isMine(viewer.animations.getState())) viewer.animations.setRate(speed);
+      if (seq) call("controlSceneSequence", { rate: speed });
+      else if (isMine(viewer.animations.getState())) viewer.animations.setRate(speed);
       emit();
       return snapshot();
     },
@@ -229,6 +297,7 @@ export function createProductionLine(viewer, onChange) {
       disposed = true;
       clearInterval(timer);
       offs.forEach((off) => off());
+      if (seq) { if (si >= 0) seq.api.call("controlSceneSequence", { action: "stop" }).catch(() => {}); return; }
       try {
         if (isMine(viewer.animations.getState())) viewer.animations.stop();
         clearCuts();

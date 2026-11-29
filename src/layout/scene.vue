@@ -246,6 +246,8 @@ export default {
         const override = await fetch("./xy-scene.local.json", { cache: "no-store", signal });
         const local = override.ok && (override.headers.get("content-type") || "").includes("json") ? await override.json() : {};
         const xy = { ...(config.cases && config.cases.xy), ...local };
+        // 测试场景（如新版场景包验证）：?xyDeliveryCode=…&xySceneId=… 同时指定。
+        if (query.xySceneId) xy.sceneId = String(query.xySceneId);
         config.deliveryCode = String(query.xyDeliveryCode || xy.deliveryCode || "");
         config.serverUrl = String(query.xyServerUrl || xy.serverUrl || config.serverUrl || "");
         config.autoUpdate = xy.autoUpdate === true;
