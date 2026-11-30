@@ -182,6 +182,11 @@ flowchart LR
 
 | 环境 | 正式 `xy-factory` | 测试 |
 |---|---|---|
-| 开发电脑平台 | 1.1.7 | `xy-factory-117`（1.1.7，交付码 `TWN-LFPN-8N5S-3VNE`） |
+| 开发电脑平台 | 1.1.8（新模型 + 植被 + 性能 P0） | `xy-factory-117`（1.1.8，交付码 `TWN-LFPN-8N5S-3VNE`） |
 | 一体机 | 1.1.6（数据包 `xy-data-20261130-1020`） | `xy-factory-117`（1.1.7，控制台「1.1.7 测试版」入口） |
 | 一体机程序 | `2026.11.30-1754`（大屏 `16b42dd`，web-sdk 0.7.9：修复机械臂骨骼错乱） | |
+
+**场景包 1.1.8 说明**（开发电脑已发布，一体机未更新）：
+- 模型来自 `xy-versionpackage\1.1.7-newmodels\optimized`，已替换场景组源码 `xy-source-1.1.7\assets\models\*\runtime\`（原文件备份在各模型 `source\pre-20261130-newmodels\`）；新增 `models/L_Plant.glb`（实体 `xy-plant`，交付端工具栏“植被显隐”）。
+- 新模型挪动了节点，场景组源码未跟上，构建时由 `xy-scene-builder\tools\source-patches.mjs` 适配（找不到原文时构建报错）。
+- 性能 P0（场景组 `docs/2026-11-30-performance-assessment.md`）：SDK 0.7.11 阴影限频 10 Hz；配置包 `createIndoorCulling`：楼体封闭时 L_shinei / L_Prop / L_Mesh 楼内物体不投影、半径 < 1 m 不投影，相机在楼外时楼内物体不渲染；有动画的节点、跟随运镜、拆楼/楼层打开时不受影响。`?cull=0` 关闭。
