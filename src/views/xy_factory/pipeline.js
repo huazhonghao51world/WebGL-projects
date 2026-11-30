@@ -116,6 +116,8 @@ export function createProductionLine(viewer, onChange) {
   let seq = null;
   let seqState = null;
   let polling = false;
+  // 全部工序段的播放顺序 [工序, 段]。
+  const order = plan.flatMap((stage, i) => stage.segments.map((g, j) => [i, j]));
   const call = (name, params) => seq.api.call(name, params).catch((error) => { console.warn(`[xy-line] ${name} 失败`, error); return null; });
 
   const current = () => (si >= 0 && gi >= 0 ? plan[si].segments[gi] : null);
@@ -148,16 +150,21 @@ export function createProductionLine(viewer, onChange) {
     if (seq) pollSequence();
     emit();
   }
-  // 序列模式：轮询配置包的播放进度，当前段播完即推进到下一段。
+  // 序列模式：轮询配置包的播放进度。整批工序作为队列交给配置包，段与段在同一帧衔接；
+  // 这里按配置包当前播放的序列 id 同步工序位置，整批播完后开始下一批。
   function pollSequence() {
     if (polling || si < 0) return;
     polling = true;
-    const seg = current();
     call("sceneSequenceState").then((state) => {
       polling = false;
-      if (disposed || !state || current() !== seg) return;
+      if (disposed || !state || paused || switching) return;
       seqState = state;
-      if (paused || switching) return;
+      const seg = current();
+      if (state.active && state.id !== seg.sequenceId) {
+        const at = order.findIndex(([i, j]) => plan[i].segments[j].sequenceId === state.id);
+        if (at >= 0) { [si, gi] = order[at]; emit(); }
+        return;
+      }
       if (state.id === seg.sequenceId && state.finished) advance();
       else if (!state.active) begin(si, gi);
     });
@@ -181,7 +188,9 @@ export function createProductionLine(viewer, onChange) {
     const seg = current();
     if (seq) {
       seqState = { id: seg.sequenceId, time: 0, finished: false, active: true };
-      call("playSceneSequence", { id: seg.sequenceId, rate: speed, follow }).then((state) => { if (state && current() === seg) seqState = state; });
+      const at = order.findIndex(([i, j]) => i === nextStage && j === nextSegment);
+      const queue = order.slice(at + 1).map(([i, j]) => plan[i].segments[j].sequenceId);
+      call("playSceneSequence", { id: seg.sequenceId, rate: speed, follow, queue });
       emit();
       return;
     }
