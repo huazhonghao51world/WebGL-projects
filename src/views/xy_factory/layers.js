@@ -200,7 +200,7 @@ async function pipeline({ adapter, cutaway }) {
   cutaway(["production", "warehouse"]);
   if (!(await adapter.showPipelineVfx(true))) throw new Error("场景中没有生产流程特效（实体 xy-vfx）");
   // 正向俯视：从园区南侧正对生产楼与库区楼的南北轴线，俯角约 50°。
-  await adapter.flyTo({ id: "xy-pipeline-view", name: "生产管线", position: [39.43, 144.68, 114.73], target: [36, 14, -16] }, 900);
+  await adapter.flyTo({ id: "xy-pipeline-view", name: "生产管线", position: [39.12180918087307, 168.8381263481012, 23.717488367966997], target: [37.83792074810729, 14.000000000000046, -10.171695293970973] }, 900);
   return {
     info: "生产管线 · 生产楼与库区楼已拆开（保留生产楼 1F），显示立库取料 → AGV 接驳 → 原料配送 → 注塑 → 洁净组装 → 包装入库的生产流程",
     dispose: () => adapter.showPipelineVfx(false),

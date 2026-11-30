@@ -55,4 +55,4 @@ export const campus = buildCampus(snapshot);
 export const { anchors, buildings, cameras, demoDevice } = campus;
 
 // 场景加载完成后的初始镜头，也是“全景”复位的目标。
-export const overview = { id: "xy-overview", name: "园区全景", position: [174.49, 140.58, 127.86], target: [64.2, 17, 12.15] };
+export const overview = { id: "xy-overview", name: "园区全景", position: [27.26479133411719, 240.4915403838869, 267.45594448656055], target: [16.466093369673274, 16.999999999999968, 14.837984360973904] };

@@ -12,11 +12,11 @@ export const moduleAlias = { product: "production", environment: "energy" };
 
 // 切换模块时的业务视角：镜头飞到该模块关注的区域（overview 回到园区全景）。
 export const moduleViews = {
-  production: { id: "xy-mod-production", name: "智能生产", position: [39.43, 144.68, 114.73], target: [36, 14, -16] },
-  warehouse: { id: "xy-mod-warehouse", name: "库区楼立体库", position: [92, 70, -2], target: [24, 20, -50] },
-  device: { id: "xy-mod-device", name: "注塑车间设备", position: [62, 40, 46], target: [30, 14.5, -2] },
-  energy: { id: "xy-mod-energy", name: "屋顶光伏与能源", position: [150, 120, 110], target: [32, 22, -22] },
-  safety: { id: "xy-mod-safety", name: "园区安防", position: [40, 210, 230], target: [20, 14, -10] },
+  production: { id: "xy-mod-production", name: "智能生产", position: [39.12180918087307, 168.8381263481012, 23.717488367966997], target: [37.83792074810729, 14.000000000000046, -10.171695293970973] },
+  warehouse: { id: "xy-mod-warehouse", name: "库区楼立体库", position: [114.36479653165432, 118.68587808225261, -133.81261070460053], target: [41.78843581331598, 19.9975147548621, -43.28228582183868] },
+  device: { id: "xy-mod-device", name: "注塑车间设备", position: [39.45346673225188, 98.24748952722717, 71.72162968114188], target: [36.58266592732883, 14.499999999999964, -9.535815874250197] },
+  energy: { id: "xy-mod-energy", name: "屋顶光伏与能源", position: [131.4305311149915, 121.11513015850352, 91.86586465144327], target: [44.230626862314, 22, -6.829429938199918] },
+  safety: { id: "xy-mod-safety", name: "园区安防", position: [28.944430338734037, 214.3607910562138, 253.04975590050506], target: [20.9244479318435, 13.999999999999963, -5.065269337294677] },
 };
 
 // 场景工具（只放通用工具；业务图层已并入各业务模块面板）：scene=需要三维场景就绪。

@@ -1336,9 +1336,15 @@ export default {
         this.message = next.running ? "已开始生产" : (next.reason || "生产线暂不可用");
         return { ok: next.running, running: next.running };
       }
+      if (command === "pause") {
+        // 暂停保留跟随运镜：设备与镜头停在当前帧，继续时从原位续播。
+        const next = line.pause();
+        this.message = "已暂停生产";
+        return { ok: true, running: next.running };
+      }
       if (command === "stop") {
         if (this.flow.follow) this.onFlow("follow", false);
-        const next = line.pause();
+        const next = line.stop();
         this.message = "已停止生产";
         return { ok: true, running: next.running };
       }

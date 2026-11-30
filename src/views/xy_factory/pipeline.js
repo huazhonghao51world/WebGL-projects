@@ -260,8 +260,21 @@ export function createProductionLine(viewer, onChange) {
     snapshot,
     /** 开始生产：首次从立库取料开始；停产后再次开始则从当前工序续播。 */
     play() { play(); emit(); return snapshot(); },
-    /** 停止生产：设备停在当前位置；跟随视角一并退出由页面处理。 */
+    /** 暂停生产：设备停在当前位置，跟随运镜保持不变，再次开始时从当前工序续播。 */
     pause() { hold(); emit(); return snapshot(); },
+    /** 停止生产：结束本批次并复位到未开始状态，再次开始时从第一道工序（立库取料）重新流转。 */
+    stop() {
+      if (disposed || si < 0) return snapshot();
+      hold();
+      // 先复位工序位置，避免 stop 触发的 animation.cancelled 把产线续播起来。
+      const mine = !seq && isMine(viewer.animations.getState());
+      si = -1; gi = -1; seqState = null;
+      if (seq) call("controlSceneSequence", { action: "stop" });
+      else if (mine) try { viewer.animations.stop(); } catch (error) { /* 场景已卸载 */ }
+      clearCuts();
+      emit();
+      return snapshot();
+    },
     /** 加快世界时间：设备运动与产线节拍同步加快。 */
     setSpeed(next) {
       if (disposed || !WORLD_SPEEDS.includes(Number(next))) return snapshot();

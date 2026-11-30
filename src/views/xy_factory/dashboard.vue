@@ -27,7 +27,7 @@
             </div>
           </div>
         </Card>
-        <Card :title="`实时产线 · ${lineName}`" :sub="flow.running ? `批次 ${flow.batch} · ${flow.started ? pct(flow.batchMs, flow.batchDurationMs).toFixed(0) : 0}%` : flow.started ? '已停止生产' : '未开始生产'">
+        <Card :title="`实时产线 · ${lineName}`" :sub="flow.running ? `批次 ${flow.batch} · ${flow.started ? pct(flow.batchMs, flow.batchDurationMs).toFixed(0) : 0}%` : flow.started ? '已暂停生产' : '未开始生产'">
           <ol class="flow-mini">
             <li v-for="(s, i) in flowStages" :key="s.id" :class="{ on: flow.stage === i, done: flow.started && i < flow.stage }" :title="`跟随观察：${s.name}`" @click="$emit('flow', 'watch', i)"><i>{{ i + 1 }}</i>{{ s.name }}</li>
           </ol>
@@ -206,9 +206,17 @@
       </template>
 
       <template v-else-if="mod === 'production'">
-        <Card :title="lineName" :sub="flow.running ? `生产中 · 批次 ${flow.batch}` : flow.available ? (flow.started ? '已停止生产' : '未开始生产') : flow.reason || '准备中'">
+        <Card :title="lineName" :sub="flow.running ? `生产中 · 批次 ${flow.batch}` : flow.available ? (flow.started ? '已暂停生产' : '未开始生产') : flow.reason || '准备中'">
           <div class="line-clock">
-            <button class="act" :class="{ stop: flow.running }" :disabled="!flow.available" @click="$emit('flow', flow.running ? 'stop' : 'start')">{{ flow.running ? '停止生产' : '开始生产' }}</button>
+            <div class="line-btns">
+              <button class="act icon" :title="flow.running ? '暂停生产' : flow.started ? '继续生产' : '开始生产'" :aria-label="flow.running ? '暂停生产' : flow.started ? '继续生产' : '开始生产'" :disabled="!flow.available" @click="$emit('flow', flow.running ? 'pause' : 'start')">
+                <svg v-if="flow.running" viewBox="0 0 16 16"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+                <svg v-else viewBox="0 0 16 16"><path d="M4.5 2.6v10.8a.6.6 0 0 0 .9.5l8.6-5.4a.6.6 0 0 0 0-1L5.4 2.1a.6.6 0 0 0-.9.5z" /></svg>
+              </button>
+              <button class="act icon stop" title="停止生产" aria-label="停止生产" :disabled="!flow.available || !flow.started" @click="$emit('flow', 'stop')">
+                <svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1.5" /></svg>
+              </button>
+            </div>
             <div class="speed" role="group" aria-label="播放倍速"><small>倍速</small>
               <button v-for="x in speeds" :key="x" type="button" :aria-pressed="flow.speed === x" :disabled="!flow.available" @click="$emit('flow', 'speed', x)">{{ x }}×</button>
             </div>
@@ -681,6 +689,8 @@ span,em,b,small { font-size:inherit; }
 .line-clock .speed button[aria-pressed='true'] { color:#0b1220; background:var(--xy-accent); border-color:var(--xy-accent); }
 .line-clock .act { width:auto; min-height:30px; margin:0; padding:0 14px; white-space:nowrap; }
 .line-clock .act::after { content:none; }
+.line-btns { display:flex; gap:6px; }
+.line-clock .act.icon { width:34px; padding:0; } .line-clock .act.icon svg { width:14px; height:14px; fill:currentColor; }
 .line-clock .act.stop { color:#fecaca; border-color:rgba(248,113,113,.55); background:rgba(248,113,113,.12); }
 .act[aria-pressed='true'] { color:#0b1220; background:var(--xy-accent); border-color:var(--xy-accent); }
 .flow-row { display:flex; align-items:center; gap:8px; padding:6px 8px; font-size:13px; }
