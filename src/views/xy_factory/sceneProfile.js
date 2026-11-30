@@ -116,12 +116,22 @@ export async function applySceneProfile() {
 // ?hide=实体1,实体2：隐藏整个模型实体（xy-campus-exterior / xy-campus-core / xy-shinei / xy-prop-sq3 / xy-mesh / xy-vfx / xy-vfx-vfx-mesh）。
 export const STRIP_ITEMS = ["env", "envmap", "fog", "spot", "shadow", "shader", "extra"];
 
-function stripForDebug(viewer) {
+function hideEntities(viewer) {
   const hide = debugParam("hide");
-  if (hide.length) {
-    for (const entityId of hide) { try { viewer.extensions.getObject({ entityId }).visible = false; } catch (error) { /* 实体不存在 */ } }
-    console.warn("[xy-strip] 已隐藏实体：", hide.join(", "));
+  if (!hide.length) return;
+  for (const entityId of hide) {
+    try {
+      const object = viewer.extensions.getObject({ entityId });
+      // 排查专用：页面初始化（楼层、图层显隐）会把实体重新设为可见，这里锁定为隐藏。
+      Object.defineProperty(object, "visible", { configurable: true, get: () => false, set: () => {} });
+    } catch (error) { /* 实体不存在 */ }
   }
+  viewer.extensions.updateShadows();
+  console.warn("[xy-strip] 已隐藏实体：", hide.join(", "));
+}
+
+function stripForDebug(viewer) {
+  hideEntities(viewer);
   const list = debugParam("strip");
   if (!list.length) return;
   const items = new Set(list);
@@ -158,6 +168,8 @@ export async function revealScene(viewer) {
   if (!viewer || !viewer.scene || typeof viewer.scene.reveal !== "function" || viewer.getState() !== "ready") return;
   try { stripForDebug(viewer); } catch (error) { console.error("[xy-strip] 失败", error); }
   try { await viewer.scene.reveal(); } catch (error) { console.error("[xy-scene] 显示场景失败", error); }
+  // 平台逐个显示实体时会把实体重新设为可见，?hide= 必须在显示完成后再执行一次。
+  try { hideEntities(viewer); } catch (error) { console.error("[xy-strip] 隐藏实体失败", error); }
 }
 
 let lastProfile = null;
