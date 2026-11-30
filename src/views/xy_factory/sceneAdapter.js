@@ -10,6 +10,8 @@ const prefix = "xy-poi-";
 const buildingXref = { "生产楼": "production", "库区楼": "warehouse" };
 const SHELL_ENTITY = "xy-campus-core";
 export const PIPELINE_VFX = ["xy-vfx"];
+/** 园区植被（场景包 1.1.8 起，L_Plant.glb）：默认显示，工具栏“植被显隐”开关控制。 */
+export const PLANT_ENTITY = "xy-plant";
 const refKey = (ref) => `${ref.entityId}|${ref.nodeKey}`;
 const isChild = (o, root) => { for (; o; o = o.parent) if (o === root) return true; return false; };
 
@@ -702,6 +704,8 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     applyFloor,
     setEntitiesVisible,
     showPipelineVfx: (visible) => setEntitiesVisible(PIPELINE_VFX, visible),
+    /** 植被显隐；返回 0 表示当前场景没有植被模型。 */
+    setPlantVisible: (visible) => setEntitiesVisible([PLANT_ENTITY], visible),
     setCutaway,
     getCutaway: () => cutBuildings.slice(),
     cutGroups: CUT_GROUPS,

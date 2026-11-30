@@ -12,6 +12,7 @@
     },
     { "file": "models/L_Mesh.glb", "assetId": "xy-mesh-v1", "entityId": "xy-mesh", "name": "生产动画（注塑、打包）" },
     { "file": "models/L_shinei.glb", "assetId": "xy-shinei-v1", "entityId": "xy-shinei", "name": "室内设备" },
+    { "file": "models/L_Plant.glb", "assetId": "xy-plant-v1", "entityId": "xy-plant", "name": "园区植被" },
     { "file": "models/L_Vfx.glb", "assetId": "xy-vfx-v1", "entityId": "xy-vfx", "name": "生产流程特效" },
     { "file": "models/l-vfx-vfx-mesh.glb", "assetId": "xy-vfx-vfx-mesh-v1", "entityId": "xy-vfx-vfx-mesh", "name": "生产流程特效素材（配置包内部使用）", "visible": false }
   ],

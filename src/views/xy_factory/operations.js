@@ -30,6 +30,7 @@ export const toolGroups = [
     { id: "restore", name: "场景初始化", icon: "init", scene: true },
     { id: "cutaway", name: "拆楼控制", icon: "building", scene: true },
     { id: "pois", name: "POI显隐", icon: "position", scene: true },
+    { id: "plant", name: "植被显隐", icon: "environment", scene: true },
     { id: "pick", name: "点选设备", icon: "device", scene: true },
     { id: "measure", name: "距离测量", icon: "measure", scene: true },
     { id: "area", name: "面积测量", icon: "layout", scene: true },

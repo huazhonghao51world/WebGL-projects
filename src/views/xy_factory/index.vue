@@ -369,7 +369,7 @@ const UI_MOTION_KEY = "xy-ui-motion";
 const VIDEO_DEFAULT = { source: "rtsp://10.67.15.2:554", host: "", rtspPort: 8554, webrtcPort: 8889, hlsPort: 8888 };
 // 交付模型中含 ≥3 个独立结构件、可物理爆炸拆解的设备。
 const EXPLODABLE = new Set(["AGV-01", "DDJ-01", "JXB-A", "TSJ-01", "ZJXB-C", "ZJXB-E", "ZSJ-A", "ZSJ-B", "ZYGL-01", "ZYGL-02", "ZYJ-01", "ZYJ-02", "ZZXA", "ZZXB"]);
-const ENTITY_NAMES = { "xy-campus-exterior": "园区外景", "xy-campus-core": "生产楼 / 库区楼主体", "xy-prop-sq3": "产线动线道具", "xy-mesh": "组装线机构", "xy-shinei": "室内设备" };
+const ENTITY_NAMES = { "xy-campus-exterior": "园区外景", "xy-campus-core": "生产楼 / 库区楼主体", "xy-prop-sq3": "产线动线道具", "xy-mesh": "组装线机构", "xy-shinei": "室内设备", "xy-plant": "园区植被" };
 // 构件命名规则 → 专业名称（场景组命名：SM_<项目>_<类别>_…）
 const PART_RULES = [[/SnappyRoad|jinjiexian|马路标线/i, "地面警示标线（黄黑斑马线）"], [/Ding|屋顶/, "屋面"], [/guangfu|光伏/i, "屋顶光伏组件"], [/Wall|墙/, "外墙围护"], [/Glass|WindowGlass|玻璃/, "幕墙 / 窗玻璃"], [/_Sn_|楼板/, "楼板"], [/_NJ_/, "内墙隔断"], [/_DT_|电梯|diantimen/i, "电梯 / 货梯"], [/daolu|DX0|Asphalt|道路/i, "厂区道路"], [/Caodi|草/i, "绿化草坪"], [/围墙/, "园区围墙"], [/tuopan|托盘/i, "物流托盘"], [/baoguo|BOX|box/, "成品纸箱"], [/KT|Conditioner/, "空调 / 新风设备"], [/MEN|门/, "门"], [/LX|料箱/, "原料料箱"]];
 const partName = (name = "") => (PART_RULES.find(([re]) => re.test(name)) || [null, "建筑构件"])[1];
@@ -385,7 +385,7 @@ export default {
     now: new Date(), dialog: null, alarmData: d.alarms.map((a) => ({ ...a })), alarmFilter: { level: "", state: "" }, alarmId: "",
     handleForm: { user: "", result: "已修复恢复运行" }, card: null, zoneId: "", following: null, videoWallSize: 6,
     ledger: d.ledger, opLog: [], materials: {}, explode: null, cutaway: [], occlusion: null, picked: null, cutLog: [], partTag: null,
-    layout: null, schemes: [], schemeName: "", poiHidden: false, poiHiddenKinds: [], assistantOpen: false, logo: xyLogo,
+    layout: null, schemes: [], schemeName: "", poiHidden: false, poiHiddenKinds: [], plantHidden: false, assistantOpen: false, logo: xyLogo,
     uiMotion: !/[?&]lite=1/.test(window.location.search) && window.localStorage.getItem(UI_MOTION_KEY) !== "off", pickEnabled: false,
     camPop: null, explodeView: null, thermalView: null, moldView: "", moldGl: null, areaOn: "", taskId: "", taskStep: -1, facilityId: "", envOn: "", envRules: d.envRules, layerOption: {}, replayEvents: [], tourStep: null, tourPaused: false, tourChapters: TOUR_CHAPTERS,
     layerId: "", layerInfo: "", layerBusy: false, vtk: { ...idleVtk }, replay: { active: false, index: -1, total: 0, playing: false }, strategy: null,
@@ -1037,11 +1037,12 @@ export default {
       return {
         tour: this.touring, walk: this.walking, measure: this.measuring, area: Boolean(this.areaResult), coords: Boolean(this.pointPick),
         cutaway: Boolean(this.card && this.card.type === "cutaway"), pois: Boolean(this.poiHidden || this.poiHiddenKinds.length || (this.card && this.card.type === "pois")),
-        pick: this.pickEnabled, assistant: this.assistantOpen,
+        pick: this.pickEnabled, assistant: this.assistantOpen, plant: this.plantHidden,
       }[id] || false;
     },
     toolTitle(t) {
       if (t.id === "pois") return "POI 显隐：按分组显示 / 隐藏点位";
+      if (t.id === "plant") return this.plantHidden ? "园区植被已隐藏：点击显示" : "园区植被显示中：点击隐藏（可提升帧率）";
       if (t.id === "pick") return this.pickEnabled ? "点选设备已开启：点击场景中的设备高亮并查看信息" : "点选设备已关闭（默认）：点击场景模型不高亮，避免误触";
       if (t.id === "assistant") return "AI小新：一句话查询与操作场景（Alt + A）";
       if (t.id === "coords") return "取点工具：在模型表面依次单击取点，生成路线坐标并复制";
@@ -1054,6 +1055,7 @@ export default {
         reset: this.reset, tour: this.toggleTour, walk: this.toggleWalk, measure: this.toggleMeasure, area: this.toggleArea, coords: this.togglePointPick,
         cutaway: () => { if (this.card && this.card.type === "cutaway") this.closeCard(); else this.openCard("cutaway"); },
         pois: () => { if (this.card && this.card.type === "pois") this.closeCard(); else this.openCard("pois"); },
+        plant: () => this.setPlantVisible(this.plantHidden),
         pick: () => { this.pickEnabled = !this.pickEnabled; if (this.adapter) this.adapter.setPickEnabled(this.pickEnabled); if (!this.pickEnabled) this.clearPickHighlight(); this.message = this.pickEnabled ? "点选设备已开启：点击设备高亮并打开信息卡" : "点选设备已关闭"; },
         assistant: () => openAgent(),
         restore: this.restoreScene,
@@ -1457,10 +1459,20 @@ export default {
       this.materials = {};
       if (this.adapter) { this.adapter.clearTint("xy-material"); this.adapter.clearTint("xy-group"); this.adapter.clearOutline("xy-locate"); this.adapter.clearFocusFrame(); }
       if (this.showCameras) this.toggleCameras();
+      if (this.plantHidden) await this.setPlantVisible(true);
       this.setCutawayTo([], "场景初始化");
       this.reset();
       this.message = "场景已恢复初始状态";
       return { ok: true };
+    },
+    /** 园区植被显隐（L_Plant，实体 xy-plant）。 */
+    async setPlantVisible(visible) {
+      if (!this.adapter) return { ok: false, message: "三维场景未就绪" };
+      const count = await this.adapter.setPlantVisible(visible);
+      if (!count) { this.message = "当前场景版本没有植被模型"; return { ok: false }; }
+      this.plantHidden = !visible;
+      this.message = visible ? "园区植被已显示" : "园区植被已隐藏";
+      return { ok: true, visible };
     },
     clearPicked() { this.clearPickHighlight(); if (this.card && this.card.type === "part") this.card = null; },
     canExplode(id) { return EXPLODABLE.has(id); },
