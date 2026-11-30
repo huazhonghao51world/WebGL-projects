@@ -44,9 +44,7 @@
       "ports": { "3716": "新耀工厂大屏" },
       "links": [
         { "label": "打开大屏", "port": 3716, "path": "/#/xy-factory" },
-        { "label": "低显存模式", "port": 3716, "path": "/?gpu=compact#/xy-factory" },
-        { "label": "1.1.6 正式版", "port": 3716, "path": "/#/xy-factory" },
-        { "label": "1.1.7 测试版", "port": 3716, "path": "/#/xy-factory?xyDeliveryCode=TWN-LFPN-8N5S-3VNE&xySceneId=xy-factory-117" }
+        { "label": "低显存模式", "port": 3716, "path": "/?gpu=compact#/xy-factory" }
       ]
     },
     {
