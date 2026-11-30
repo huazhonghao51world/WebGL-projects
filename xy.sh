@@ -255,7 +255,11 @@ fetch() { # [离线更新包 .bundle | desktop]
     [ -n "$b" ] || { c_err "桌面上没找到离线更新包（xy-kylin-日期.bundle），请先用向日葵传到桌面"; return 1; }
     echo "· 使用桌面上的离线更新包：$(basename "$b")"
   fi
-  if [ -n "$b" ]; then git fetch -q "$(readlink -f "$b")" "$BRANCH"; else git fetch -q origin "$BRANCH"; fi
+  if [ -n "$b" ]; then git fetch -q "$(readlink -f "$b")" "$BRANCH"; return; fi
+  # 在线拉取：显示进度；GitHub 连接过慢（低于 1 KB/s 持续 60 s）时中止，不再无限等待。
+  echo "· 正在从 GitHub 下载更新（含模型缓存时首次可能需要几分钟）…"
+  timeout 900 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch --progress origin "$BRANCH" \
+    || { c_err "下载超时或中断：网络到 GitHub 不通畅。可重试，或改用离线更新包（bash xy.sh upgrade desktop）"; return 1; }
 }
 check() {
   git_ok; fetch "${1:-}" || { c_err "无法获取更新（网络 / 令牌问题，见手册：bash xy.sh set-token <令牌>）"; exit 1; }
