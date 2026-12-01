@@ -182,9 +182,11 @@ flowchart LR
 
 | 环境 | 正式 `xy-factory` | 测试 |
 |---|---|---|
-| 开发电脑平台 | 1.1.8（新模型 + 植被 + 性能 P0） | `xy-factory-117`（1.1.8，交付码 `TWN-LFPN-8N5S-3VNE`） |
+| 开发电脑平台 | 1.1.9（场景组 12-01 模型 + SQ7 新时间轴） | `xy-factory-117`（1.1.9，交付码 `TWN-LFPN-8N5S-3VNE`） |
 | 一体机 | 1.1.6（数据包 `xy-data-20261130-1020`） | `xy-factory-117`（1.1.7，控制台「1.1.7 测试版」入口） |
 | 一体机程序 | `2026.11.30-1754`（大屏 `16b42dd`，web-sdk 0.7.9：修复机械臂骨骼错乱） | |
+
+**场景包 1.1.9**：模型换为 `xy-1.1.8-updatesource`（原 runtime 备份在各模型 `source\pre-20261201-119\`）；SQ7 主时间轴加入 `assets\SequencerTimeline\SQ_7_chanpinzuzhuang2.timeline.20261201T010000000000Z.json`，并按新 L_Prop 重编 `playback.json`（C 8.30 s、D 6.63 s、F 19.83 s，旧版备份同目录）。新 L_Prop 已无 JXB_E3，只剩 E2（加载时 1 条“JXB_E3 缺失”警告，属预期）。
 
 **场景包 1.1.8 说明**（开发电脑已发布，一体机未更新）：
 - 模型来自 `xy-versionpackage\1.1.7-newmodels\optimized`，已替换场景组源码 `xy-source-1.1.7\assets\models\*\runtime\`（原文件备份在各模型 `source\pre-20261130-newmodels\`）；新增 `models/L_Plant.glb`（实体 `xy-plant`，交付端工具栏“植被显隐”）。
