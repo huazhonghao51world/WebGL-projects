@@ -177,6 +177,11 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     navPatch = null;
   }
   const instancedPatched = [];
+  // three 的 SkinnedMesh 包围球只按绑定姿态算一次；机械臂末端（如机械臂B吸盘 JXB_3/4）摆动后实际位置已在视野内，
+  // 但旧包围球在视锥外，被视锥剔除整块消失。骨骼网格数量少（约 36 个），直接关闭视锥剔除。
+  function keepSkinnedVisible() {
+    viewer.extensions.scene.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
+  }
   function accelerateInstanced() {
     const T = viewer.extensions.THREE;
     let bvhRaycast = null;
@@ -333,6 +338,7 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     });
     await occlusion.setWanted(poi.filter((entity, index) => anchors[index].kind === "building"), true);
     accelerateInstanced();
+    keepSkinnedVisible();
     if (raycastWarm) warmRaycast();
     limitCollision();
     // 生产流程特效默认隐藏，只在“生产管线”专题中显示。

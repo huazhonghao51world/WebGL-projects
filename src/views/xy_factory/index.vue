@@ -364,6 +364,13 @@ const AREA_VIEWS = {
   production: { cut: ["production"], view: { position: [38, 92, 86], target: [38, 14, 0] } },
   warehouse: { cut: ["warehouse"], view: { position: [28, 90, 18], target: [28, 14, -38] } },
 };
+// 第一人称默认起点（现场取景）：只取水平坐标与朝向，高度由 SDK 贴地 + 视高决定。
+const WALK_START = { position: [-54.490235636423336, 14.936357916642777, 18.323204079783586], target: [-49.73102975039005, 15.341561248907851, -21.46958717950931] };
+function walkStart() {
+  const [px, py, pz] = WALK_START.position;
+  const [tx, , tz] = WALK_START.target;
+  return { location: [px, py, pz], rotation: { pitch: 0, yaw: (Math.atan2(-(tx - px), -(tz - pz)) * 180) / Math.PI } };
+}
 const UI_MOTION_KEY = "xy-ui-motion";
 // 视频网关（MediaMTX，tools/rtsp/start-xy-cameras.bat）：RTSP 8554 → WebRTC 8889 / HLS 8888。可在 config.json cases.xy.video 覆盖。
 const VIDEO_DEFAULT = { source: "rtsp://10.67.15.2:554", host: "", rtspPort: 8554, webrtcPort: 8889, hlsPort: 8888 };
@@ -1223,7 +1230,7 @@ export default {
       if (!this.walking) this.releaseMotionCamera();
       this.run(async () => {
         if (this.walking) { await this.leaveWalk(); this.message = ""; return; }
-        await viewer.camera.setMode({ mode: "FPS", durationMs: 0 });
+        await viewer.camera.setMode({ mode: "FPS", durationMs: 0, ...walkStart() });
         if (this.measureViewer !== viewer) return;
         this.walking = true;
         this.message = "自由漫游 · WASD 移动，Q / E 升降";

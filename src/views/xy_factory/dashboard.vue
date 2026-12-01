@@ -83,7 +83,7 @@
           </ul>
         </Card>
         <Card title="立库设备" sub="点击高亮，在信息卡中聚焦">
-          <ul class="rows fixed xy-scroll" style="max-height:132px">
+          <ul class="rows fixed xy-scroll">
             <li v-for="x in storageDevices" :key="x.id" class="clickable" @click="$emit('device', x.id, { focus: true })"><span>{{ x.name }}<small>{{ [x.note, x.cycle !== '—' ? x.cycle : ''].filter(Boolean).join(' · ') || x.area }}</small></span><Tag :s="x.status" /></li>
           </ul>
         </Card>
@@ -550,7 +550,7 @@ span,em,b,small { font-size:inherit; }
 .dash-col { bottom:auto; max-height:calc(100% - var(--xy-stack-top) - var(--xy-gutter)); }
 .dash-col > * { flex:0 0 auto; animation:xy-card-in .65s var(--xy-ease) backwards; transition:opacity .45s ease, border-color .25s; }
 .card > .xy-chart { overflow:hidden; }
-.rows.tall { max-height:52vh; overflow-y:auto; }
+
 .rows li.on { background:rgba(56,189,248,.16); box-shadow:inset 0 0 0 1px rgba(56,189,248,.45); }
 .rows li.dev .dev-ops { display:flex; gap:4px; }
 .dev-ops button,.ops button { height:22px; padding:0 8px; border:1px solid rgba(56,189,248,.35); border-radius:6px; background:rgba(56,189,248,.08); color:#bae6fd; font-size:11px; }
@@ -703,7 +703,7 @@ span,em,b,small { font-size:inherit; }
 .stage-bar { height:4px; margin:0 0 6px; border-radius:2px; background:rgba(255,255,255,.08); overflow:hidden; }
 .stage-bar i { display:block; height:100%; background:linear-gradient(90deg,#818cf8,#38bdf8); transition:width .25s linear; }
 .flow-mini li.done { color:#cbd5e1; }
-.rows.tall { max-height:330px; overflow:auto; }
+.rows.tall { overflow:auto; }
 .flow-progress { position:relative; height:16px; margin:2px 0 6px; border-radius:3px; background:rgba(255,255,255,.06); overflow:hidden; }
 .flow-progress i { position:absolute; inset:0 auto 0 0; background:linear-gradient(90deg,#2a8dff,#3ee6d4); opacity:.55; }
 .flow-progress span { position:relative; display:block; text-align:center; font:11px/16px var(--xy-num); color:#eafcff; }
@@ -719,8 +719,8 @@ span,em,b,small { font-size:inherit; }
 .flow-detail { padding:0 8px 8px 36px; } .flow-detail p { margin:0 0 6px; font-size:12px; color:#cfe3f5; }
 .segs { display:flex; flex-wrap:wrap; gap:4px; } .segs span { font-size:11px; padding:1px 6px; border-radius:3px; border:1px solid var(--xy-line); color:var(--xy-muted); }
 .segs span.done { color:#cfe3f5; } .segs span.on { color:#06131f; background:var(--xy-accent); border-color:var(--xy-accent); }
-.rows.tasks { max-height:300px; overflow:auto; }
-/* 两侧栏不出现滚动条：栏本身不滚动，内容超出时只由卡片内部列表收缩并滚动。 */
+.rows.tasks { overflow:auto; }
+/* 两侧栏不出现滚动条：列表不设固定上限，按栏剩余空间伸缩，超出时卡片内部滚动。 */
 .dash-col { overflow:hidden !important; max-height:calc(100% - var(--xy-stack-top) - var(--xy-gutter)); }
 .dash-col > .card { flex:0 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .dash-col > .card > .flow { flex:1 1 auto; min-height:120px; overflow-y:auto; }
