@@ -140,9 +140,13 @@ export default {
       const el = this.$refs.stage;
       if (!el || !this.renderer) return;
       const canvas = this.$refs.canvas;
-      canvas.width = Math.max(1, el.clientWidth);
-      canvas.height = Math.max(1, el.clientHeight);
-      this.camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
+      // 画布按设备像素分配（2K/4K 下清晰），上限 2 倍控制拷贝开销。
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // 页面有 CSS zoom（2K/4K 等比放大），按屏幕上的实际尺寸分配缓冲。
+      const rect = el.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      this.camera.aspect = rect.width / Math.max(1, rect.height);
       this.camera.updateProjectionMatrix();
     },
     frame() {
@@ -230,20 +234,25 @@ export default {
       const out = this.$refs.canvas;
       const main = r.domElement;
       if (!ctx2d || !out || !main.width) return;
-      const pr = r.getPixelRatio();
       const a = out.getBoundingClientRect();
       const b = main.getBoundingClientRect();
-      const w = Math.min(main.width, Math.round(out.width * pr));
-      const h = Math.min(main.height, Math.round(out.height * pr));
-      const x = Math.min(main.width - w, Math.max(0, Math.round((a.left - b.left) * pr)));
-      const yTop = Math.min(main.height - h, Math.max(0, Math.round((a.top - b.top) * pr)));
+      if (!a.width || !b.width || !b.height) return;
+      // 按主画布“实际缓冲 / CSS 尺寸”换算（2K/4K、系统缩放、SDK 自适应降分辨率时 getPixelRatio() 与实际比例不一致）。
+      const sx = main.width / b.width; const sy = main.height / b.height;
+      const w = Math.max(1, Math.min(main.width, Math.round(a.width * sx)));
+      const h = Math.max(1, Math.min(main.height, Math.round(a.height * sy)));
+      const x = Math.min(main.width - w, Math.max(0, Math.round((a.left - b.left) * sx)));
+      const yTop = Math.min(main.height - h, Math.max(0, Math.round((a.top - b.top) * sy)));
+      // setViewport / setScissor 的单位 = 缓冲像素 / 渲染器 pixelRatio。
+      const pr = r.getPixelRatio();
+      if (Math.abs(this.camera.aspect - w / h) > 1e-3) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
       const saved = { target: r.getRenderTarget(), viewport: r.getViewport(new T.Vector4()), scissor: r.getScissor(new T.Vector4()), scissorTest: r.getScissorTest(), color: r.getClearColor(new T.Color()), alpha: r.getClearAlpha(), autoClear: r.autoClear, exposure: r.toneMappingExposure, shadowAuto: r.shadowMap.autoUpdate };
       try {
         r.setRenderTarget(null);
         r.shadowMap.autoUpdate = false;
         r.toneMappingExposure = 1.1;
         r.autoClear = false;
-        // setViewport / setScissor 以 CSS 像素计，原点在左下。
+        // 原点在左下。
         const vx = x / pr; const vy = (main.height - yTop - h) / pr;
         r.setViewport(vx, vy, w / pr, h / pr);
         r.setScissor(vx, vy, w / pr, h / pr);
@@ -346,7 +355,7 @@ export default {
 </script>
 
 <style scoped>
-.xy-explode { display:flex; flex-direction:column; width:80vw; height:80vh; padding:14px 16px 16px; border:1px solid rgba(56,189,248,.35); border-radius:18px; background:rgba(11,18,32,.97); box-shadow:0 24px 60px rgba(2,6,23,.6); }
+.xy-explode { display:flex; flex-direction:column; width:calc(80vw / var(--xy-zoom, 1)); height:calc(80vh / var(--xy-zoom, 1)); padding:14px 16px 16px; border:1px solid rgba(56,189,248,.35); border-radius:18px; background:rgba(11,18,32,.97); box-shadow:0 24px 60px rgba(2,6,23,.6); }
 header { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
 header > div:first-child { flex:1; min-width:0; }
 header strong { display:block; font:17px/1.3 "OPPOSans-B", sans-serif; color:#fff; }

@@ -274,7 +274,9 @@ export default {
     resize3d() {
       const el = this.$refs.stage; const canvas = this.$refs.canvas;
       if (!el || !canvas || !this.camera) return;
-      canvas.width = Math.max(1, el.clientWidth); canvas.height = Math.max(1, el.clientHeight);
+      // 页面有 CSS zoom（2K/4K 等比放大），按屏幕实际尺寸 × 设备像素比分配缓冲。
+      const rect = el.getBoundingClientRect(); const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(rect.width * dpr)); canvas.height = Math.max(1, Math.round(rect.height * dpr));
       this.camera.aspect = canvas.width / canvas.height; this.camera.updateProjectionMatrix();
     },
     /** 用主渲染器在弹窗下方（被遮罩覆盖的区域）绘制后拷贝到本画布；渲染器状态全部还原。 */
@@ -284,9 +286,13 @@ export default {
       if (!out || !main.width) return;
       const pr = r.getPixelRatio();
       const a = out.getBoundingClientRect(); const b = main.getBoundingClientRect();
-      const w = Math.min(main.width, Math.round(out.width * pr)); const h = Math.min(main.height, Math.round(out.height * pr));
-      const x = Math.min(main.width - w, Math.max(0, Math.round((a.left - b.left) * pr)));
-      const yTop = Math.min(main.height - h, Math.max(0, Math.round((a.top - b.top) * pr)));
+      if (!a.width || !b.width || !b.height) return;
+      // 按主画布“缓冲 / 屏幕尺寸”换算，不依赖 getPixelRatio（2K/4K、系统缩放、SDK 降分辨率下不一致）。
+      const sx = main.width / b.width; const sy = main.height / b.height;
+      const w = Math.max(1, Math.min(main.width, Math.round(a.width * sx))); const h = Math.max(1, Math.min(main.height, Math.round(a.height * sy)));
+      const x = Math.min(main.width - w, Math.max(0, Math.round((a.left - b.left) * sx)));
+      const yTop = Math.min(main.height - h, Math.max(0, Math.round((a.top - b.top) * sy)));
+      if (Math.abs(this.camera.aspect - w / h) > 1e-3) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
       const saved = { target: r.getRenderTarget(), viewport: r.getViewport(new T.Vector4()), scissor: r.getScissor(new T.Vector4()), scissorTest: r.getScissorTest(), color: r.getClearColor(new T.Color()), alpha: r.getClearAlpha(), autoClear: r.autoClear, shadowAuto: r.shadowMap.autoUpdate };
       try {
         r.setRenderTarget(null); r.shadowMap.autoUpdate = false; r.autoClear = false;
@@ -333,7 +339,7 @@ export default {
 </script>
 
 <style scoped>
-.xy-mold { display:flex; flex-direction:column; width:min(1280px,86vw); height:min(820px,84vh); padding:14px 16px 16px; border:1px solid rgba(56,189,248,.35); border-radius:18px; background:rgba(11,18,32,.97); box-shadow:0 24px 60px rgba(2,6,23,.6); color:#cbd5e1; font-size:12px; }
+.xy-mold { display:flex; flex-direction:column; width:min(1280px, calc(86vw / var(--xy-zoom, 1))); height:min(820px, calc(84vh / var(--xy-zoom, 1))); padding:14px 16px 16px; border:1px solid rgba(56,189,248,.35); border-radius:18px; background:rgba(11,18,32,.97); box-shadow:0 24px 60px rgba(2,6,23,.6); color:#cbd5e1; font-size:12px; }
 header { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
 header > div:first-child { flex:1; min-width:0; }
 header strong { display:block; font:17px/1.3 "OPPOSans-B", sans-serif; color:#fff; }

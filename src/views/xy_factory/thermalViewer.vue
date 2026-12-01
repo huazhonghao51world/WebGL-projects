@@ -215,7 +215,7 @@ export default {
 </script>
 
 <style scoped>
-.xy-thermal { display:flex; flex-direction:column; width:78vw; height:78vh; padding:14px 16px 16px; border:1px solid rgba(56,189,248,.35); border-radius:18px; background:rgba(11,18,32,.97); box-shadow:0 24px 60px rgba(2,6,23,.6); }
+.xy-thermal { display:flex; flex-direction:column; width:calc(78vw / var(--xy-zoom, 1)); height:calc(78vh / var(--xy-zoom, 1)); padding:14px 16px 16px; border:1px solid rgba(56,189,248,.35); border-radius:18px; background:rgba(11,18,32,.97); box-shadow:0 24px 60px rgba(2,6,23,.6); }
 header { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
 header > div:first-child { flex:1; min-width:0; }
 header strong { display:block; font:17px/1.3 "OPPOSans-B", sans-serif; color:#fff; }

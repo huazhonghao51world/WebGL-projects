@@ -1,7 +1,7 @@
 <template>
 
   <section v-if="bare" class="xy-campus xy-bare" aria-label="新耀工厂园区（排查模式）"></section>
-  <section v-else class="xy-campus" :class="{ 'xy-clean-view': panelsHidden, 'xy-no-motion': !uiMotion }" :style="{ zoom: uiScale }" aria-label="新耀工厂园区">
+  <section v-else class="xy-campus" :class="{ 'xy-clean-view': panelsHidden, 'xy-no-motion': !uiMotion }" :style="{ zoom: uiScale, '--xy-zoom': uiScale }" aria-label="新耀工厂园区">
     <XYAreaOverlay v-if="areaResult" :result="areaResult" :scale="uiScale" />
 
     <!-- 顶栏：品牌 + 业务模块（居中） + 时间、帧率、UI 动效与操作 -->
