@@ -15,7 +15,7 @@
 #   bash xy.sh backup | restore <目录> 在线热备份 / 恢复平台数据
 #   bash xy.sh doctor                 一键体检，生成诊断报告（发给开发排查）
 #   bash xy.sh browser [参数]          全屏打开新耀工厂大屏（如 gpu=compact）
-#   bash xy.sh camera demo|live       监控画面切到演示视频 / 真实摄像头
+#   bash xy.sh camera                 查看监控画面用的是哪份摄像头配置
 #   bash xy.sh logs [服务名]           查看日志
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -114,24 +114,22 @@ start_studio() {
   site studio-debug debug "$PORT_DEBUG"
   site studio-demo demo "$PORT_DEMO"
 }
-camera_mode() { cat "$LOCAL/camera-mode" 2>/dev/null || echo demo; } # 默认演示视频，接入真实摄像头后 camera live
+# 监控视频（2026-12-01 起不再带网上的演示视频）：摄像头配置 local/xy-cameras.yml（含账号密码，不进程序仓库），
+# 默认随数据包 _site/ 下发（公司内部前台摄像头，现场连不上时大屏保持“加载中”）。
+camera_config() { echo "$LOCAL/xy-cameras.yml"; }
 start_video() {
-  if [ "$(camera_mode)" = demo ]; then
-    # 演示源：开源工厂视频循环推流到 cam1–cam13（不依赖真实摄像头）
-    ( cd "$APP/video" && PATH="$ROOT/runtime/bin:$PATH" launch video-gateway "$MTX" "$APP/video/xy-cameras.demo.yml" )
-    return 0
-  fi
-  local cfg="$LOCAL/xy-cameras.yml"
-  [ -f "$cfg" ] || { c_warn "  · 未配置摄像头（local/xy-cameras.yml），跳过视频网关（可用 bash xy.sh camera demo 切到演示视频）"; return 0; }
-  ( cd "$LOCAL" && PATH="$ROOT/runtime/bin:$PATH" launch video-gateway "$MTX" "$cfg" )
+  local cfg; cfg="$(camera_config)"
+  [ -f "$cfg" ] || { c_warn "  · 缺少摄像头配置（local/xy-cameras.yml，随数据包下发），跳过视频网关；监控画面显示加载中"; return 0; }
+  ( cd "$(dirname "$cfg")" && PATH="$ROOT/runtime/bin:$PATH" launch video-gateway "$MTX" "$cfg" )
 }
-camera() { # demo | live | 空 = 查看
+camera() { # 查看当前摄像头配置（旧参数 demo / live 已取消）
   case "${1:-}" in
-    demo|live) mkdir -p "$LOCAL"; echo "$1" > "$LOCAL/camera-mode"; stop video; start video ;;
     "") ;;
-    *) c_err "用法：bash xy.sh camera demo|live"; return 1 ;;
+    demo|live) c_warn "演示视频已取消（规避素材版权），监控统一使用摄像头配置；忽略参数 $1" ;;
+    *) c_err "用法：bash xy.sh camera"; return 1 ;;
   esac
-  if [ "$(camera_mode)" = demo ]; then echo "监控画面：演示视频（开源工厂素材）"; else echo "监控画面：真实摄像头（local/xy-cameras.yml）"; fi
+  rm -f "$LOCAL/camera-mode"
+  if [ -f "$LOCAL/xy-cameras.yml" ]; then echo "监控画面：local/xy-cameras.yml（连不上时显示加载中）"; else echo "监控画面：未配置摄像头（导入数据包后自动生成 local/xy-cameras.yml）"; fi
 }
 start_dengta() {
   # 现场配置 local/dengta-config.json 优先（不存在时使用程序自带 config.json）
