@@ -10,6 +10,10 @@ const prefix = "xy-poi-";
 const buildingXref = { "生产楼": "production", "库区楼": "warehouse" };
 const SHELL_ENTITY = "xy-campus-core";
 export const PIPELINE_VFX = ["xy-vfx"];
+// 楼栋整栋聚焦镜头（现场取景，覆盖默认偏移 [39, 43, 65]）。2026-12-01：2 号研发楼。
+const BUILDING_VIEWS = {
+  "research-2": { position: [107.40623114266796, 60.46505360848032, -124.15437595890803], target: [49.30639337108098, 18.51396700000002, -74.56087655341096] },
+};
 /** 园区植被（场景包 1.1.8 起，L_Plant.glb）：默认显示，工具栏“植被显隐”开关控制。 */
 export const PLANT_ENTITY = "xy-plant";
 const refKey = (ref) => `${ref.entityId}|${ref.nodeKey}`;
@@ -552,7 +556,7 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     const T = viewer.extensions.THREE;
     const group = new T.Group();
     group.name = "xy-focus-frame";
-    const live3 = viewer.extensions.getObject(deviceRef(id));
+    const live3 = deviceObject(id);
     // 机械臂台账只记了底座节点，臂身网格挂在模型根下的其他节点：收集中心落在底座周边的的网格一并包进光框。
     // AGV、堆垛机、转运机：取设备节点实时包围盒。
     const parts = [];
@@ -671,6 +675,15 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     const device = catalog.devices.find((item) => item.id === id);
     return device ? resolve(device.entityId, device.nodeName) : null;
   };
+  /**
+   * 设备模型节点；台账节点名在当前场景里查不到时返回 null（不抛错）。
+   * 1.1.8 起场景组把干燥机 GZJ / CSGZJ / SSYT 合批为 GPU 实例，原节点名不再存在：调用方回退到台账包围盒。
+   */
+  const deviceObject = (id) => {
+    const ref = deviceRef(id);
+    if (!ref) return null;
+    try { return viewer.extensions.getObject(ref) || null; } catch (error) { return null; }
+  };
 
   async function addLayerPois(items, { entityName = "XY专题点位", kind = "layer" } = {}) {
     if (!live() || !items.length) return [];
@@ -732,53 +745,152 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     select(ref) { if (live()) { if (ref) sdkSelect(ref, "xy"); else sdkSelect(null, "xy"); } },
     setPickEnabled(on) { pickEnabled = Boolean(on); },
     deviceRef,
+    deviceObject,
     facilityRef: (f) => resolve(f.entityId, f.nodeName),
-    /** 消防设施逐个点位：设施节点为合并网格，按顶点空间聚类（2 m 网格连通）拆出每个设施的世界坐标中心。 */
+    /**
+     * 消防设施逐个点位：设施节点为整层合并网格。按网格拓扑拆出连通件（顶点焊接 + 三角面连通），
+     * 再把间距 ≤ 0.15 m 的连通件合成一台设施（消火栓箱体与门板、报警器灯罩与底座等）。
+     * 返回 [x, 顶面 y, z, 中心 y, 尺寸 x, 尺寸 y, 尺寸 z]（前 3 项与旧版一致，供 POI 使用）。
+     * 2026-12-01：原 1.2 m 体素聚类会把相邻设施并成一个，点位落在两台之间，聚焦对不准。
+     */
     facilityPoints(f) {
       const ref = resolve(f.entityId, f.nodeName);
       const root = ref && viewer.extensions.getObject(ref);
       if (!root) return [];
       const T = viewer.extensions.THREE;
       root.updateWorldMatrix(true, true);
-      const cell = 1.2;
-      const cells = new Map();
+      const boxes = [];
       const v = new T.Vector3();
       const local = new T.Matrix4();
       const world = new T.Matrix4();
-      const add = (m, matrix) => {
+      const componentsOf = (m, matrix) => {
         const pos = m.geometry.attributes.position;
-        const step = Math.max(1, Math.floor(pos.count / 20000));
-        for (let i = 0; i < pos.count; i += step) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(matrix);
-          const key = `${Math.floor(v.x / cell)},${Math.floor(v.y / cell)},${Math.floor(v.z / cell)}`;
-          const c = cells.get(key) || cells.set(key, { n: 0, x: 0, y: 0, z: 0, maxY: -Infinity, key }).get(key);
-          c.n++; c.x += v.x; c.y += v.y; c.z += v.z; c.maxY = Math.max(c.maxY, v.y);
+        const index = m.geometry.index;
+        const n = pos.count;
+        const parent = new Int32Array(n).map((_, i) => i);
+        const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+        const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+        const weld = new Map();
+        for (let i = 0; i < n; i++) {
+          const key = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+          const prior = weld.get(key);
+          if (prior === undefined) weld.set(key, i); else join(i, prior);
         }
+        const count = index ? index.count : n;
+        for (let t = 0; t + 2 < count; t += 3) {
+          const a = index ? index.getX(t) : t;
+          join(a, index ? index.getX(t + 1) : t + 1);
+          join(a, index ? index.getX(t + 2) : t + 2);
+        }
+        const map = new Map();
+        for (let i = 0; i < n; i++) {
+          const r = find(i);
+          let b = map.get(r);
+          if (!b) { b = new T.Box3(); map.set(r, b); }
+          b.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(matrix));
+        }
+        boxes.push(...map.values());
       };
       root.traverse((m) => {
         if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
-        if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, local); add(m, world.multiplyMatrices(m.matrixWorld, local)); }
-        else add(m, m.matrixWorld);
+        if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, local); componentsOf(m, world.multiplyMatrices(m.matrixWorld, local)); }
+        else componentsOf(m, m.matrixWorld);
       });
-      // 相邻（26 邻域）网格连通即同一个设施。
-      const seen = new Set();
-      const groups = [];
-      for (const c of cells.values()) {
-        if (seen.has(c.key)) continue;
-        const stack = [c]; seen.add(c.key);
-        const g = { n: 0, x: 0, y: 0, z: 0, maxY: -Infinity };
-        while (stack.length) {
-          const k = stack.pop();
-          g.n += k.n; g.x += k.x; g.y += k.y; g.z += k.z; g.maxY = Math.max(g.maxY, k.maxY);
-          const [a, b, e] = k.key.split(",").map(Number);
-          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-            const nk = `${a + dx},${b + dy},${e + dz}`;
-            if (!seen.has(nk) && cells.has(nk)) { seen.add(nk); stack.push(cells.get(nk)); }
-          }
-        }
-        groups.push([g.x / g.n, g.maxY, g.z / g.n]);
+      // 同一台设施的多个连通件（多材质拆成多个子网格时也会重复）：包围盒相距 ≤ 0.15 m 即合并。
+      const merged = [];
+      for (const b of boxes) {
+        const grown = b.clone().expandByScalar(0.15);
+        const hit = merged.filter((m) => grown.intersectsBox(m));
+        const union = hit.reduce((acc, m) => acc.union(m), b.clone());
+        for (const m of hit) merged.splice(merged.indexOf(m), 1);
+        merged.push(union);
       }
-      return groups.map((p) => p.map((x) => Math.round(x * 100) / 100));
+      // 合并后再跑一轮（新并集可能与之前已放下的盒相交）。
+      for (let changed = true; changed;) {
+        changed = false;
+        for (let i = 0; i < merged.length && !changed; i++) for (let j = i + 1; j < merged.length; j++) {
+          if (merged[i].clone().expandByScalar(0.15).intersectsBox(merged[j])) { merged[i].union(merged[j]); merged.splice(j, 1); changed = true; break; }
+        }
+      }
+      const r = (x) => Math.round(x * 100) / 100;
+      return merged.map((b) => {
+        const c = b.getCenter(new T.Vector3());
+        const s = b.getSize(new T.Vector3());
+        return [r(c.x), r(b.max.y), r(c.z), r(c.y), r(s.x), r(s.y), r(s.z)];
+      });
+    },
+    /**
+     * 消防设施近景：设施多为贴墙安装，固定偏移的机位会落到墙外（被外墙挡住）。
+     * 以设施薄的一侧为墙面法线，两侧各试一个机位，选与设施之间无遮挡、离楼板 / 吊顶有余量的一侧。
+     */
+    facilityView(point, reach = 3.2) {
+      const T = viewer.extensions.THREE;
+      const [x, , z, cy, sx = 0.3, sy = 0.3, sz = 0.3] = point;
+      const target = new T.Vector3(x, cy !== undefined ? cy : point[1], z);
+      // 墙面法线：设施在水平面上更薄的那个轴（报警器、消火栓都贴墙）；正方形时两轴都试。
+      const axes = sx < sz * 0.8 ? [new T.Vector3(1, 0, 0)] : sz < sx * 0.8 ? [new T.Vector3(0, 0, 1)] : [new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 1)];
+      // 正对两侧 + 45° 斜向（走廊窄时正对只能贴脸，斜看沿走廊方向退后，能看到设施和周边）。
+      const dirs = axes.flatMap((a) => {
+        const side = new T.Vector3(a.z, 0, -a.x);
+        return [a, a.clone().negate()].flatMap((n) => [n.clone(), n.clone().add(side).normalize(), n.clone().sub(side).normalize()]);
+      });
+      // 兜底：正面被管道 / 设备紧贴挡住时（如 1F 报警器 07 前 0.3 m 是管架），沿墙面从侧面看。
+      if (axes.length === 1) { const a = axes[0]; dirs.push(new T.Vector3(a.z, 0, -a.x), new T.Vector3(-a.z, 0, a.x)); }
+      const near = nearbyMeshes(target, reach + 3);
+      const ray = new T.Raycaster();
+      const visible = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+      // 自身（整层设施合并网格）不算遮挡。玻璃隔断在本场景是不透明材质（Sn_1F_Glass），照常算遮挡；只放过真正半透明的材质。
+      const own = (o) => /xiaohuoshuan|_XHS_|_XHS$|BJQ|AQCK/i.test(o.name) || (o.parent && /xiaohuoshuan|_XHS_|BJQ|AQCK/i.test(o.parent.name) && !/Wall|Sn_/.test(o.name));
+      const glass = (h) => [].concat(h.object.material || []).some((m) => m && m.transparent && m.opacity < 0.6);
+      // 射线起点只离开设施表面 2 cm（按该方向上的半厚度）：报警器只有 6～10 cm，固定偏移会越过紧贴的墙面而误判通视。
+      const skin = (dir) => Math.abs(dir.x) * sx / 2 + Math.abs(dir.z) * sz / 2 + Math.abs(dir.y) * sy / 2 + 0.02;
+      const clearance = (from, dir, far) => {
+        ray.set(from, dir); ray.far = far;
+        const hit = ray.intersectObjects(near, false).find((h) => visible(h.object) && h.distance > 0.02 && !own(h.object) && !glass(h));
+        return hit ? hit.distance : far;
+      };
+      // 每个方向：先量水平退后空间（遇墙 / 设备即止），机位放在空间内，再验证该机位到设施是否通视。
+      let best = null;
+      for (const d of dirs) {
+        // 退后空间从设施中心量起：设施嵌在墙里时，墙面就在中心前几厘米，从表面外侧起算会穿过墙误判为开阔。
+        const back = clearance(target, d, reach + 2);
+        // 正对墙面就是墙（back 很短）：这一侧不可用。
+        if (back < 0.6) continue;
+        const dist = Math.max(0.8, Math.min(reach, back - 0.35));
+        const lift0 = Math.min(0.9, dist * 0.35);
+        const probe = target.clone().addScaledVector(d, dist).add(new T.Vector3(0, lift0, 0));
+        const up = clearance(probe, new T.Vector3(0, 1, 0), 2.5);
+        const lift = Math.min(lift0, Math.max(0.2, up - 0.3));
+        const eye = target.clone().addScaledVector(d, dist).add(new T.Vector3(0, lift, 0));
+        const toEye = eye.clone().sub(target);
+        const len = toEye.length();
+        const dir = toEye.normalize();
+        const s = skin(dir);
+        // 从机位朝设施中心及四角发射线（嵌在墙龛里的消火栓，中心看得见但边缘被龛口挡住）：被挡住的点越少越好。
+        const half = [sx / 2 * 0.8, sy / 2 * 0.8, sz / 2 * 0.8];
+        const samples = [[0, 0, 0], [half[0], half[1], half[2]], [-half[0], half[1], -half[2]], [half[0], -half[1], half[2]], [-half[0], -half[1], -half[2]]];
+        let hidden = 0;
+        for (const [ox, oy, oz] of samples) {
+          const p = target.clone().add(new T.Vector3(ox, oy, oz));
+          const to = p.clone().sub(eye);
+          const l = to.length();
+          ray.set(eye, to.normalize()); ray.far = l + 0.1;
+          const first = ray.intersectObjects(near, false).find((h) => visible(h.object) && !glass(h) && !own(h.object));
+          if (first && first.distance < l - Math.max(s, 0.05) - 0.03) hidden++;
+        }
+        const blocked = hidden > 0;
+        // 通视优先；其次距离越接近理想值越好（太近贴脸、太远看不清），正对略优于斜看。
+        // 正对墙面法线最好，斜 45° 次之，沿墙侧看（兜底）扣分，只在前两种都被挡住时才会选中。
+        const along = axes.length === 1 && Math.abs(d.dot(axes[0])) < 0.1;
+        const facing = along ? -30 : Math.abs(d.x) > 0.99 || Math.abs(d.z) > 0.99 ? 0.6 : 0;
+        const score = (100 - hidden * 22) - Math.abs(dist - reach * 0.85) * 4 + facing + Math.min(up, 2.5) * 0.3;
+        if (!best || score > best.score) best = { score, eye, blocked };
+      }
+      if (!best) {
+        const [px, py, pz] = point;
+        return { position: [px + 3.5, py + 4.5, pz + 4.5], target: [px, py - 0.6, pz], blocked: true };
+      }
+      return { position: best.eye.toArray().map((n) => Math.round(n * 100) / 100), target: target.toArray().map((n) => Math.round(n * 100) / 100), blocked: best.blocked };
     },
     addLayerPois,
     addCoverings,
@@ -831,6 +943,9 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
     invalidateEnvironment() { envControl.invalidate(); },
     focus(point, floor) {
       if (!live()) return Promise.resolve();
+      // 现场取景的楼栋整栋镜头（不选楼层时生效）；其余楼栋按固定偏移。
+      const custom = !floor && BUILDING_VIEWS[point.id];
+      if (custom) return fly({ id: point.id, name: point.name, ...custom });
       const offset = point.kind === "camera" ? [24, 21, 33] : [39, 43, 65];
       const target = floor ? [point.position[0], point.position[1] - (4 - (parseInt(floor, 10) || 2)) * 4, point.position[2]] : point.position;
       return fly({ id: point.id, name: point.name, position: target.map((value, index) => value + offset[index]), target });
@@ -846,7 +961,7 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
       // 动画设备（机械臂、AGV、堆垛机）实时位置与交付静态包围盒不同：优先取运行时包围盒。
       let c = device.center;
       try {
-        const live3 = viewer.extensions.getObject(deviceRef(id));
+        const live3 = deviceObject(id);
         const T0 = viewer.extensions.THREE;
         const b = live3 && new T0.Box3().setFromObject(live3);
         if (b && !b.isEmpty() && b.getSize(new T0.Vector3()).length() < size * 4 + 5) c = b.getCenter(new T0.Vector3()).toArray();
@@ -858,7 +973,7 @@ export function connectCampus(anchors, onPick, { showCameras: showCamerasInitial
       const ray = new T.Raycaster();
       const target = new T.Vector3(...c);
       const visible = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-      const self = viewer.extensions.getObject(deviceRef(id));
+      const self = deviceObject(id);
       // 合批实例无法区分到单台：只忽略“室内设备批次”落在本设备包围盒内的命中，建筑楼板等照常计入。
       const half = device.max.map((v, k) => (v - device.min[k]) / 2);
       const box = new T.Box3(new T.Vector3(...c.map((v, k) => v - half[k])), new T.Vector3(...c.map((v, k) => v + half[k]))).expandByScalar(0.3);

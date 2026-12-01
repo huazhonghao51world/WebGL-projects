@@ -182,12 +182,22 @@ export function showSpotLabels(viewer, items, options = {}) {
     const position = pin.geometry.attributes.position;
     const dotPos = points.geometry.attributes.position;
     camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    const shown = new Set(order.map((r) => r.index));
     sprites.forEach((sprite, index) => {
       sprite.position.copy(tops[index]).addScaledVector(camUp, lift[index]).addScaledVector(camRight, side[index]);
       position.setXYZ(index * 2 + 1, sprite.position.x, sprite.position.y, sprite.position.z);
       const from = bases[index].clone().addScaledVector(camRight, baseSide[index]);
       position.setXYZ(index * 2, from.x, from.y, from.z);
       dotPos.setXYZ(index, from.x, from.y, from.z);
+      // 点击命中区按卡片“实际画出的位置”计算（2026-12-01）：落点在视口外的卡片被压回视口时，
+      // 用世界单位平移近似屏幕像素会有偏差，按目标矩形命中会点不中；相机背后的卡片不可点。
+      if (!shown.has(index)) { hits[index] = null; return; }
+      ndc.copy(sprite.position).project(camera);
+      if (ndc.z >= 1) { hits[index] = null; return; }
+      const w = sprite.scale.x * camera.projectionMatrix.elements[0] * size.x / 2;
+      const h = sprite.scale.y * camera.projectionMatrix.elements[5] * size.y / 2;
+      const x = (ndc.x + 1) / 2 * size.x; const y = (1 - ndc.y) / 2 * size.y;
+      hits[index] = { x, y: y - h, w, h };
     });
     position.needsUpdate = true;
     dotPos.needsUpdate = true;

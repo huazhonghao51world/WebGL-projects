@@ -98,7 +98,10 @@ export function applyCommand(device, command, user = "中控值班") {
 /** 能效优化策略：由分项计量、设备台账与光伏曲线推导，节电量按当日口径估算。 */
 export function energyStrategies(ledger) {
   const e = d.energy;
-  const meter = (name) => d.meters.find((m) => m.name === name).value;
+  const meter = (name) => (name === "办公研发"
+    // 2026-12-01 分项用电把办公研发拆成办公楼 / 1 号研发楼 / 2 号研发楼：策略文案仍按合计。
+    ? ["办公楼", "1号研发楼", "2号研发楼"].reduce((t, n) => t + d.meters.find((m) => m.name === n).value, 0)
+    : d.meters.find((m) => m.name === name).value);
   const idle = ledger.filter((x) => ["待机", "换模"].includes(x.status) && x.group.startsWith("ZSJ"));
   const factor = 0.5703;
   const list = [

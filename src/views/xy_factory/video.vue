@@ -2,9 +2,8 @@
   <div class="xy-video" :class="{ live: state === 'live' }">
     <video ref="video" muted autoplay playsinline></video>
     <div v-if="state !== 'live'" class="xy-video-state">
-      <i v-if="state === 'connecting'" class="spin"></i>
-      <span>{{ state === 'connecting' ? '正在连接视频流…' : message }}</span>
-      <button v-if="state === 'error'" type="button" @click="connect">重试</button>
+      <i class="spin"></i>
+      <span>正在连接视频流…</span>
     </div>
     <span class="xy-video-tag"><i></i>{{ state === 'live' ? (mode === 'hls' ? 'LIVE · HLS' : 'LIVE') : 'RTSP' }}</span>
   </div>
@@ -15,13 +14,15 @@ import Hls from "hls.js/dist/hls.light.min.js";
 // RTSP 视频：浏览器不能直接播放 RTSP，由流媒体网关（MediaMTX）转为 WebRTC / HLS。
 // 1) WebRTC（WHEP，低延迟）：信令走页面同源代理，媒体走网关 UDP/TCP 8189；8 s 内未出画面（ICE 不通、跨网段、防火墙）即放弃；
 // 2) 回退 HLS：纯 HTTP，经页面同源代理，任何能打开页面的客户端都能播放（延迟约 1–3 s）。
+// 2026-12-01：视频源统一为公司内部前台摄像头，现场可能连不上：连不上时不显示报错，保持“正在连接”并每 RETRY_MS 自动重试。
+const RETRY_MS = 15000;
 export default {
   name: "XYVideo",
   props: { whep: { type: String, required: true }, hls: { type: String, default: "" } },
   data: () => ({ state: "connecting", message: "", mode: "" }),
   watch: { whep() { this.connect(); } },
   mounted() { this.connect(); },
-  beforeDestroy() { this.close(); },
+  beforeDestroy() { this.token = null; clearTimeout(this.retry); this.close(); },
   methods: {
     close() {
       clearTimeout(this.timer);
@@ -33,8 +34,10 @@ export default {
       if (video) { video.srcObject = null; video.removeAttribute("src"); video.load(); }
     },
     async connect() {
+      clearTimeout(this.retry);
       this.close();
       this.state = "connecting";
+      this.mode = "";
       const token = (this.token = {});
       try {
         await this.playWebrtc(token);
@@ -99,7 +102,15 @@ export default {
         this.fail("浏览器不支持 HLS 播放");
       }
     },
-    fail(message) { this.state = "error"; this.message = message; },
+    fail(message) {
+      // 不展示报错：保持“正在连接”，稍后自动重连（现场连不上内部摄像头属正常情况）。
+      this.message = message;
+      if (this.hlsPlayer) { this.hlsPlayer.destroy(); this.hlsPlayer = null; }
+      this.state = "connecting";
+      clearTimeout(this.retry);
+      const token = this.token;
+      this.retry = setTimeout(() => { if (this.token === token) this.connect(); }, RETRY_MS);
+    },
   },
 };
 </script>

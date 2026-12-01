@@ -110,7 +110,8 @@ const devices = [
     { pattern: /^机械臂A$/, map: () => ({ id: "JXB-A", g: "JXB", name: "组装机械臂 A" }) },
     { pattern: /^机械臂B底座$/, map: () => ({ id: "JXB-B", g: "JXB", name: "组装机械臂 B" }) },
   ]),
-  ...collect("L_Mesh.glb", "xy-mesh", [
+  // 2026-12-01：场景包 1.1.8 起中转机械臂 C/E 从 L_Mesh 移到 L_shinei（节点名不变）。
+  ...collect("L_shinei.glb", "xy-shinei", [
     { pattern: /^中转机械臂([CE])$/, map: (m) => ({ id: `ZJXB-${m[1]}`, g: "ZJXB", name: `中转机械臂 ${m[1]}` }) },
   ]),
 ].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));

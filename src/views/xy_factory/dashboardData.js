@@ -210,13 +210,17 @@ export const warehouse = (() => {
 })();
 
 /* ---------------- 能源（含屋顶光伏） ---------------- */
+// view：分项用电点击后的镜头（2026-12-01 现场取景）；没有 view 的按楼栋 POI 镜头定位（与点击场景 POI 相同）。
+// 办公研发拆为办公楼 / 1 号研发楼 / 2 号研发楼三项，合计仍为 1260 kWh。
 export const meters = [
-  { name: "注塑车间", building: "production", value: 18460 },
-  { name: "空调与洁净", building: "production", value: 4860 },
-  { name: "干燥与供料", building: "production", value: 3120 },
-  { name: "组装与打包", building: "production", value: 2240 },
-  { name: "立库物流", building: "warehouse", value: 1380 },
-  { name: "办公研发", building: "office", value: 1260 },
+  { name: "注塑车间", building: "production", value: 18460, view: { position: [43.38245011532037, 70.24842129532993, 50.026662389532525], target: [40.865005965982135, 13.999999999999922, -2.534588263052027] } },
+  { name: "空调与洁净", building: "production", value: 4860, view: { position: [73.07435058340235, 43.13933710589184, 23.894446118405877], target: [73.0743168827264, 14.000000000000032, 3.295150887627622] } },
+  { name: "干燥与供料", building: "production", value: 3120, view: { position: [113.60775265149935, 58.09333863121468, 15.047109874098714], target: [46.75094215828594, 13.800000000000015, 15.161384666933364] } },
+  { name: "组装与打包", building: "production", value: 2240, view: { position: [61.07804162150351, 33.758644606533494, 18.648083143381122], target: [60.021183234576895, 13.999999999999998, 1.4262712898726018] } },
+  { name: "立库物流", building: "warehouse", value: 1380, view: { position: [119.8205128010288, 48.40359109582945, -73.57668704224315], target: [65.81263565998141, 14.000000000000044, -46.832879765080236] } },
+  { name: "办公楼", building: "office", value: 560 },
+  { name: "1号研发楼", building: "research-1", value: 400 },
+  { name: "2号研发楼", building: "research-2", value: 300 },
   { name: "生活区", building: "dormitory", value: 640 },
 ];
 export const energy = (() => {
@@ -264,7 +268,8 @@ export const guardPosts = [{ name: "保安亭（入口大门）", staff: 2, visi
 export const fireFacilities = [
   { name: "消火栓", count: 86, online: 86 },
   { name: "消防报警器", count: 214, online: 213 },
-  { name: "安全出口指示", count: 132, online: 132 },
+  // 2026-12-01 暂时注释：安全出口指示（用户要求暂不展示）。恢复时取消注释，并恢复下方 fireList 的 AQCK-1F / AQCK-2F。
+  // { name: "安全出口指示", count: 132, online: 132 },
 ];
 export const security = {
   visitors: sum(guardPosts, "visitors"), vehicles: sum(guardPosts, "vehicles"),
@@ -330,6 +335,7 @@ export const fireList = [
   { id: "XFBJ-1F", name: "手动报警按钮 · 生产楼 1F", kind: "alarm", floor: "1F", node: "SM_XFBJQ_01_生产楼_1F", count: 36, online: 35 },
   { id: "BJQ-2F", name: "声光报警器 · 生产楼 2F", kind: "alarm", floor: "2F", node: "SM_BJ_BJQ_生产楼_2F", count: 34, online: 34 },
   { id: "XFBJ-2F", name: "手动报警按钮 · 生产楼 2F", kind: "alarm", floor: "2F", node: "SM_BJ_XFBJQ_生产楼_2F", count: 32, online: 32 },
-  { id: "AQCK-1F", name: "安全出口指示 · 生产楼 1F", kind: "exit", floor: "1F", node: "SM_AQCK_01_生产楼_1F", count: 68, online: 68 },
-  { id: "AQCK-2F", name: "安全出口指示 · 生产楼 2F", kind: "exit", floor: "2F", node: "SM_BJ_AQCK_生产楼_2F", count: 64, online: 64 },
+  // 2026-12-01 暂时注释：安全出口指示（与上方 fireFacilities 同步）。
+  // { id: "AQCK-1F", name: "安全出口指示 · 生产楼 1F", kind: "exit", floor: "1F", node: "SM_AQCK_01_生产楼_1F", count: 68, online: 68 },
+  // { id: "AQCK-2F", name: "安全出口指示 · 生产楼 2F", kind: "exit", floor: "2F", node: "SM_BJ_AQCK_生产楼_2F", count: 64, online: 64 },
 ];

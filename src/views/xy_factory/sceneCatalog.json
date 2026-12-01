@@ -313,7 +313,7 @@
    "id": "ZJXB-C",
    "g": "ZJXB",
    "name": "中转机械臂 C",
-   "entityId": "xy-mesh",
+   "entityId": "xy-shinei",
    "nodeName": "中转机械臂C",
    "min": [
     72.25,
@@ -335,7 +335,7 @@
    "id": "ZJXB-E",
    "g": "ZJXB",
    "name": "中转机械臂 E",
-   "entityId": "xy-mesh",
+   "entityId": "xy-shinei",
    "nodeName": "中转机械臂E",
    "min": [
     69.34,

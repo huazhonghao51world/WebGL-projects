@@ -117,6 +117,8 @@ export function createPoiOcclusion(viewer, config) {
   let queue = Promise.resolve();
   let masked = false;
   const hiddenKinds = new Set();
+  // 产线动画播放期间临时隐藏的分组（与用户手动的分组显隐分开，停止播放后恢复用户原状态）。
+  const playbackHiddenKinds = new Set();
 
   const shouldTest = (item) => options.enabled && options.kinds[item.kind] !== false;
   const probePoint = (item) => [item.position[0], item.position[1] + (PROBE_LIFT[item.kind] || 0), item.position[2]];
@@ -125,7 +127,7 @@ export function createPoiOcclusion(viewer, config) {
     const show = [];
     const hide = [];
     for (const item of items.values()) {
-      const target = !masked && !hiddenKinds.has(item.kind) && item.wanted && !item.occluded;
+      const target = !masked && !hiddenKinds.has(item.kind) && !playbackHiddenKinds.has(item.kind) && item.wanted && !item.occluded;
       if (target === item.applied) continue;
       item.applied = target;
       (target ? show : hide).push(item.entity);
@@ -193,6 +195,14 @@ export function createPoiOcclusion(viewer, config) {
     /** 分组显隐：kind = building / camera / device / layer。 */
     setKindHidden(kind, hidden) { if (hidden) hiddenKinds.add(kind); else hiddenKinds.delete(kind); return apply(); },
     hiddenKinds: () => [...hiddenKinds],
+    /** 产线动画播放期间隐藏的分组（2026-12-01：室外建筑标签在播放动画时全部隐藏）。传空数组恢复。 */
+    setPlaybackHidden(kinds) {
+      const next = new Set(kinds || []);
+      if (next.size === playbackHiddenKinds.size && [...next].every((k) => playbackHiddenKinds.has(k))) return queue;
+      playbackHiddenKinds.clear();
+      next.forEach((k) => playbackHiddenKinds.add(k));
+      return apply();
+    },
     getOptions: () => JSON.parse(JSON.stringify(options)),
     getOptionsRef: () => options,
     /** 场景几何变化（楼层、拆楼、图层）后调用。 */

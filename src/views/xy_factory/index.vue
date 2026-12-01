@@ -24,7 +24,7 @@
     <XYDashboard :class="{ 'is-collapsed': panelsHidden }" :mod="activeId" :camera-count="cameras.length" :cameras="cameras" :building-names="buildingNames" :alarms="alarmData" :flow="flow" :ledger="ledger" :detail-id="card && card.type === 'device' ? card.id : ''"
       :selected-id="selectedId" :zone-id="zoneId" :line-name="LINE_NAME" :layer-id="layout ? 'layout' : replay.active ? 'replay' : moldView ? 'mold' : layerId" :layer-option="layerOption" :layer-busy="layerBusy"
       :area-on="areaOn" :task-id="taskId" :task-step="taskStep" :facility-id="facilityId" :env-on="envOn"
-      @locate="locateArea" @device="(id) => showDeviceCard(id, { focus: false })" @alarm="(id) => locateAlarm(id, false, false)" @alarms="openAlarms" @cameras="openCameras" @flow="onFlow" @flyover="playFlyover" @strategy="openStrategy"
+      @locate="locateArea" @meter="locateMeter" @device="(id, opts) => showDeviceCard(id, { focus: Boolean(opts && opts.focus) })" @alarm="(id) => locateAlarm(id, false, false)" @alarms="openAlarms" @cameras="openCameras" @flow="onFlow" @flyover="playFlyover" @strategy="openStrategy"
       @zone="highlightZone" @group="highlightGroup" @facility="focusFacility" @layer="runModuleLayer" @area="viewArea" @task="showTask" @status="highlightStatus" @camera="(id) => openPoint(id)" @env="showEnvArea" @module="setModule">
       <template #environment>
         <div class="xy-slot-card"><XYBusinessPanel :module="environmentModule" :ready="isReady" @time="setLightTime" @weather="setWeather" @reset-environment="restoreEnvironment" /></div>
@@ -468,6 +468,8 @@ export default {
   watch: {
     isReady(ready) { if (ready) this.attach(); else this.detach(); },
     activeId(id, before) { if (id !== before) this.flyModule(id); },
+    // 产线动画播放期间隐藏室外建筑标签 POI（2026-12-01 反馈）；停止后恢复用户原来的分组显隐。
+    "flow.started"(on) { if (this.adapter && this.adapter.occlusion) this.run(this.adapter.occlusion.setPlaybackHidden(on ? ["building"] : [])); },
     explodeView(v) { if (!v && !this.thermalView && !this.moldView) this.resumeMainRender(); },
     thermalView(v) { if (!v && !this.explodeView && !this.moldView) this.resumeMainRender(); },
     moldView(v) {
@@ -965,7 +967,10 @@ export default {
       if (nodeRef) adapter.outline("xy-facility", [nodeRef], { color: "#ff5a4f", hiddenColor: "#ff5a4f", glow: 0.9, pulseMs: 1200 });
       const points = adapter.facilityPoints(item);
       const short = f.name.split(" · ")[0];
-      const pois = await adapter.addLayerPois(points.map((p, i) => ({ customId: `xy-layer-fire-${f.id}-${i}`, location: [p[0], p[1] + 0.8, p[2]], label: `${short} ${String(i + 1).padStart(2, "0")}`, customData: { facility: f.id, at: p, index: i } })));
+      const pois = await adapter.addLayerPois(points.map((p, i) => ({ customId: `xy-layer-fire-${f.id}-${i}`, location: [p[0], p[1] + 0.8, p[2]], label: `${short} ${String(i + 1).padStart(2, "0")}`, customData: { facility: f.id, at: p, index: i },
+        // 标签与图标同一水平（2026-12-01）：SDK 默认 labelBgOffset [18,44] 把标签抬到图标上方；markerSize [32,46] 的图标头部中心约在 30 px 处，
+        // 标签高约 26 px，下沿取 17 px 使标签竖向居中对齐图标头部，左侧紧贴图标右缘。
+        poiStyle: { labelBgOffset: [18, 17] } })));
       if (this.facilityId !== id || this.adapter !== adapter) { adapter.removeEntities(pois); return; }
       this.facilityPois = pois;
       const xs = points.map((p) => p[0]); const zs = points.map((p) => p[2]);
@@ -979,13 +984,15 @@ export default {
       this.facilityPois = null;
       if (list.length && this.adapter) await this.adapter.removeEntities(list);
     },
-    /** 点击某个消防设施 POI：近景聚焦（斜上方 6 m）。 */
+    /** 点击某个消防设施 POI：近景聚焦。贴墙设施从房间一侧看（自动避开外墙 / 遮挡），见 adapter.facilityView。 */
     focusFacilityPoint(data) {
       if (!this.adapter || !data || !data.at) return;
       const [x, y, z] = data.at;
       const f = d.fireList.find((i) => i.id === data.facility);
       this.message = `${f ? f.name.split(" · ")[0] : "消防设施"} ${String(data.index + 1).padStart(2, "0")} · 在线`;
-      this.run(this.adapter.flyTo({ id: `xy-fire-pt-${data.facility}-${data.index}`, name: "消防设施", position: [x + 3.5, y + 4.5, z + 4.5], target: [x, y - 0.6, z] }, 800));
+      const view = this.adapter.facilityView ? this.adapter.facilityView(data.at) : null;
+      const pose = view ? { position: view.position, target: view.target } : { position: [x + 3.5, y + 4.5, z + 4.5], target: [x, y - 0.6, z] };
+      this.run(this.adapter.flyTo({ id: `xy-fire-pt-${data.facility}-${data.index}`, name: "消防设施", ...pose }, 800));
     },
     highlightFacility(name) {
       if (!this.adapter) return;
@@ -1088,6 +1095,24 @@ export default {
       const adapter = this.adapter;
       this.message = `${this.buildingNames[id] || id} · 已拆开${id === "production" ? "（保留 1F）" : ""}并聚焦`;
       this.run(async () => { await this.leaveWalk(); await adapter.flyTo({ id: `xy-area-${id}`, name: this.buildingNames[id] || id, ...area.view }, 900); });
+    },
+    /**
+     * 分项用电点击（2026-12-01）：有 view 的分项按现场取景镜头飞过去（生产楼 / 库区楼照常拆楼），不弹楼栋卡片；
+     * 没有 view 的（办公楼、研发楼、生活区）沿用点击场景 POI 的楼栋镜头与卡片。
+     */
+    locateMeter(m) {
+      if (!m) return;
+      if (!m.view || !this.adapter) { this.locate(m.building); return; }
+      const area = AREA_VIEWS[m.building];
+      this.stopTour();
+      this.releaseMotionCamera();
+      if (area) this.setCutawayTo([...new Set([...this.cutaway, ...area.cut])], "分项用电");
+      if (this.card && this.card.type === "building") this.closeCard();
+      const adapter = this.adapter;
+      this.message = `${m.name} · 今日 ${m.value.toLocaleString()} kWh`;
+      // 镜头 id 须为 ASCII（SDK 契约校验，中文名会抛 Contract validation failed）：用分项序号。
+      const key = d.meters.indexOf(m);
+      this.run(async () => { await this.leaveWalk(); await adapter.flyTo({ id: `xy-meter-${key}`, name: m.name, ...m.view }, 900); });
     },
     onKey(event) {
       if (event.key !== "Escape") return;
@@ -1647,7 +1672,7 @@ export default {
       if (!this.adapter || !this.measureViewer) return { ok: false, message: "三维场景未就绪" };
       if (!EXPLODABLE.has(device.id)) { this.showDeviceCard(device.id, { focus: false }); return { ok: false, message: `${device.name} 为整体模型，不支持拆解（可拆解：${[...EXPLODABLE].map((id) => (this.findDevice(id) || { name: id }).name).join("、")}）；已打开设备信息` }; }
       const viewer = this.measureViewer;
-      const source = viewer.extensions.getObject(this.adapter.deviceRef(device.id));
+      const source = this.adapter.deviceObject(device.id);
       if (!source) return { ok: false, message: `${device.name} 模型节点不可用` };
       this.dialog = null;
       const ex = { parts: componentsOf(device, item) };
@@ -1665,10 +1690,16 @@ export default {
       const def = thermalOfDevice((this.findDevice(text) || {}).id) || thermalDevices[0];
       if (!this.adapter || !this.measureViewer) return { ok: false, message: "三维场景未就绪" };
       const viewer = this.measureViewer;
-      const source = viewer.extensions.getObject(this.adapter.deviceRef(def.id));
+      const item = catalog.devices.find((x) => x.id === def.id);
+      // 设备节点可能已被场景组合批为 GPU 实例（如 1.1.8 起干燥机 SM_XY_SSYTSCSGZJ_1 → SM_XY_SSYTSCSGZJ_01_lowpoly_Instanced_0）：
+      // 节点名查不到时 deviceRef 为 null，不能直接交给 getObject（会抛 entityId 空引用）。此时以场景根为源，
+      // 热成像按台账包围盒（region）收集落在设备内的实例网格。
+      const ref = this.adapter.deviceRef(def.id);
+      let source = null;
+      try { source = ref ? viewer.extensions.getObject(ref) : null; } catch (error) { source = null; }
+      if (!source && item) source = new viewer.extensions.THREE.Group();
       if (!source) return { ok: false, message: `${def.name} 模型节点不可用` };
       this.pauseMainRender(viewer);
-      const item = catalog.devices.find((x) => x.id === def.id);
       this.thermalView = Object.freeze({ THREE: viewer.extensions.THREE, source, def, region: item ? { min: item.min, max: item.max } : null, sceneRoot: viewer.extensions.scene });
       return { ok: true, device: def.name, info: `${def.name} 表面温度仿真 · ${def.note}` };
     },

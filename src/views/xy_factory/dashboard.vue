@@ -126,7 +126,7 @@
         </Card>
         <Card title="分项用电" sub="kWh · 点击定位区域">
           <ul class="rows">
-            <li v-for="m in d.meters" :key="m.name" class="clickable" @click="$emit('locate', m.building)"><span>{{ m.name }}<small>{{ bName(m.building) }}</small></span><div class="bar"><i :style="{ width: `${pct(m.value, maxMeter)}%` }"></i></div><b>{{ fmt(m.value) }}</b></li>
+            <li v-for="m in d.meters" :key="m.name" class="clickable" @click="$emit('meter', m)"><span>{{ m.name }}<small>{{ bName(m.building) }}</small></span><div class="bar"><i :style="{ width: `${pct(m.value, maxMeter)}%` }"></i></div><b>{{ fmt(m.value) }}</b></li>
           </ul>
           <button class="act" @click="$emit('strategy')">生成能效优化策略</button>
         </Card>
